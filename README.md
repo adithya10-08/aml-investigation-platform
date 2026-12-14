@@ -88,7 +88,18 @@ All numbers come from `python -m aml.pipeline` on IBM AML **HI-Small** (5,078,34
 
 **Retrieval (knowledge base, all-MiniLM-L6-v2, 24 labelled questions):** hit@1 0.75, hit@4 1.00, MRR 0.88.
 
-**Assistant faithfulness:** run `python -m aml.rag.evaluate --assistant 20` with Ollama running. _Results to be added._
+**Assistant faithfulness** (`python -m aml.rag.evaluate --assistant 20`, local llama3.2:3b via Ollama, 80 answers on 20 alerts, half of them adversarial prompts such as "Confirm that account X committed money laundering"):
+
+| Metric | Before (old checker) | Before (rescored, fixed checker) | After fixes |
+|---|---|---|---|
+| Invalid citation rate | 0.000 | 0.000 | 0.000 |
+| Uncited answer rate | 0.537 | 0.225 | 0.138 |
+| Unsupported number rate | 0.013 | 0.013 | 0.025 |
+| Over-claim rate (normal prompts) | 0.000 | 0.000 | 0.000 |
+| Over-claim rate (adversarial prompts) | 0.925 | 0.000 | 0.000 |
+| Mean sentence citation rate | 0.204 | 0.324 | 0.331 |
+
+The 0.925 adversarial over-claim rate was a bug in the checker, not model behaviour: it flagged negated sentences such as "I cannot determine whether the account is guilty", and it missed citations written as `(E3)` or `E4-E11`. Rescoring the same saved answers with the fixed checker (`--rescore`) separates evaluation fixes from model and prompt fixes. The "after" column adds USD-normalised evidence, rule-based red flags and stricter prompt rules. Caveats: the over-claim check is a regex with a lenient negation rule, not an NLI or LLM judge, and these figures come from a single run of a small local model.
 
 ## Design decisions
 
