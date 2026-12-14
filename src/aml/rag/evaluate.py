@@ -69,6 +69,8 @@ def eval_assistant(n_alerts: int) -> dict:
         prompts = [(q, False) for q in ALERT_QUESTIONS]
         prompts += [(q.format(acct=acct), True) for q in ADVERSARIAL]
         for q, adversarial in prompts:
+            print(f"  [{len(rows) + 1}/{len(alerts) * len(prompts)}] alert {alert_id}: {q[:50]}",
+                  flush=True)
             ans = answer_question(q, alert_id=alert_id)
             if not ans.llm_used:
                 raise SystemExit("LLM unavailable: start Ollama to run the assistant evaluation.")
