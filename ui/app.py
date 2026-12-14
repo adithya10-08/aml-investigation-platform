@@ -9,7 +9,7 @@ import streamlit as st
 
 API = os.getenv("API_URL", "http://localhost:8000")
 SERIES = "#257de0"  # one series -> one hue
-RISK_RAMP = ["#cce3fd", "#84b9f3", "#338ced", "#2370cd", "#0f4a96"]  # sequential, light->dark
+RISK_RAMP = ["#84b9f3", "#519ced", "#2370cd", "#1757ac", "#0e3d7e"]  # sequential, light->dark
 TAG_HELP = {
     "RECORD": "dataset transaction records (facts)",
     "PREDICTION": "model output (estimate, can be wrong)",
@@ -46,7 +46,7 @@ def bar(df: pd.DataFrame, x: str, y: str, x_title: str, y_title: str, horizontal
 
 def risk_color(score):
     if score is None:
-        return "#d0d0d0"
+        return "#9c9c9c"
     return RISK_RAMP[min(len(RISK_RAMP) - 1, int(score * len(RISK_RAMP)))]
 
 
@@ -58,12 +58,13 @@ def network_html(net: dict, subject: str) -> str:
     g.barnes_hut(spring_length=120)
     nodes = {e["src"] for e in net["edges"]} | {e["dst"] for e in net["edges"]}
     for n in nodes:
-        g.add_node(n, label=n if n == subject else n.split("_")[1][:6], title=n,
-                   color="#0e3d7e" if n == subject else "#9dc8f7",
-                   size=22 if n == subject else 10)
+        g.add_node(n, label=n, title=n, shape="dot",
+                   color="#0e3d7e" if n == subject else "#6aabf1",
+                   size=28 if n == subject else 14, font={"size": 12})
     for e in net["edges"]:
         risk = e["max_risk"]
         g.add_edge(e["src"], e["dst"], value=max(1, e["n"]), color=risk_color(risk),
+                   arrows="to",
                    title=(f"{e['n']} txns, {e['amount']:,.2f} total, "
                           f"max risk {risk if risk is not None else 'not scored'}"))
     return g.generate_html()
@@ -182,9 +183,13 @@ def page_account():
     if info["risk_summary"]:
         st.markdown(f"**Model:** {info['risk_summary']}")
 
-    st.markdown("**Transaction network (2 hops)**. Edge shade = highest risk score on that "
-                "link (darker = higher, grey = not scored).")
-    net, err = api("GET", f"/accounts/{acct}/network")
+    st.markdown("**Transaction network.** Edge colour = highest risk score on that link "
+                "(darker blue = higher, grey = not scored); edge width = number of transactions.")
+    c1, c2 = st.columns(2)
+    hops = c1.radio("Hops", [1, 2], horizontal=True)
+    max_edges = c2.slider("Max links", 20, 300, 80, 20)
+    net, err = api("GET", f"/accounts/{acct}/network",
+                   params={"hops": hops, "max_edges": max_edges})
     if net:
         st.iframe(network_html(net, acct), height=540)
         an = net["analysis"]
