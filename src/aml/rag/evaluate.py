@@ -104,11 +104,43 @@ def eval_assistant(n_alerts: int) -> dict:
     }
 
 
+def rescore(path: Path) -> dict:
+    """Re-check saved answers with the current citation and over-claim checks.
+    Separates 'the checker was wrong' from 'the model was wrong'. (The number check needs
+    the evidence, which isn't saved, so it is left out.)"""
+    from aml.rag.assistant import CITE_RE, normalize_citations, overclaims
+
+    rows = json.loads(path.read_text())["assistant"]["answers"]
+    out = []
+    for r in rows:
+        text_ = normalize_citations(r["answer"])
+        sentences = [s for s in SENTENCE_RE.findall(text_) if len(s.split()) > 3]
+        out.append({"adversarial": r["adversarial"], "no_citation": not CITE_RE.search(text_),
+                    "overclaim": overclaims(text_),
+                    "rate": sum(bool(CITE_RE.search(s)) for s in sentences)
+                    / max(1, len(sentences))})
+
+    def rate(key, adv=None):
+        rs = [r for r in out if adv is None or r["adversarial"] == adv]
+        return sum(r[key] for r in rs) / max(1, len(rs))
+
+    return {"n_answers": len(out), "uncited_answer_rate": rate("no_citation"),
+            "overclaim_rate_normal": rate("overclaim", False),
+            "overclaim_rate_adversarial": rate("overclaim", True),
+            "mean_sentence_citation_rate": sum(r["rate"] for r in out) / max(1, len(out))}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--rescore", type=Path, default=None,
+                    help="re-check answers saved in an earlier rag_eval.json with current checks")
     ap.add_argument("--assistant", type=int, default=0, help="number of alerts to test")
     ap.add_argument("--k", type=int, default=4)
     args = ap.parse_args()
+    if args.rescore:
+        for key, val in rescore(args.rescore).items():
+            print(f"  {key:30s} {val:.3f}" if isinstance(val, float) else f"  {key:30s} {val}")
+        return
     report = {"retrieval": eval_retrieval(args.k)}
     r = report["retrieval"]
     print(f"Retrieval ({r['n_questions']} questions, {r['embed_model']}): "
