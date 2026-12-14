@@ -84,12 +84,12 @@ def page_overview():
     if err:
         st.error(err)
         return
-    c = st.columns(4)
+    c = st.columns(3)
     c[0].metric("Transactions", f"{s['transactions']:,}")
     c[1].metric("Alerts", f"{s['alerts']:,}")
     c[2].metric("Open cases", f"{s['open_cases']:,}")
-    c[3].metric("Data period", f"{str(s['first_ts'])[:10]} to {str(s['last_ts'])[:10]}")
-    st.caption("All data is synthetic (IBM AMLworld).")
+    st.caption(f"Data period {str(s['first_ts'])[:10]} to {str(s['last_ts'])[:10]}. "
+               "All data is synthetic (IBM AMLworld).")
 
     if m := s["model"]:
         st.subheader("Model performance on the held-out test period")
