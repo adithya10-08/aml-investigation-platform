@@ -31,7 +31,7 @@ def test_velocity_uses_only_the_past():
         (1, T.replace(hour=2), "1_A", "1_C", 200),
         (2, T.replace(hour=3), "1_A", "1_D", 300),
     ])
-    f = build_features(df, graph_cutoff=T).sort("txn_id")
+    f = build_features(df).sort("txn_id")
     # first txn has no history; third sees exactly the two earlier ones
     assert f["src_out_cnt_1d"].to_list() == [0, 1, 2]
     assert f["src_out_sum_1d"].to_list() == [0, 100, 300]
@@ -40,10 +40,10 @@ def test_velocity_uses_only_the_past():
 
 def test_future_rows_do_not_change_past_features():
     base = [(0, T.replace(hour=1), "1_A", "1_B", 100), (1, T.replace(hour=2), "1_A", "1_C", 50)]
-    f1 = build_features(_txns(base), graph_cutoff=T).sort("txn_id")
+    f1 = build_features(_txns(base)).sort("txn_id")
     future = base + [(2, T.replace(hour=5), "1_A", "1_Z", 9999)]
-    f2 = build_features(_txns(future), graph_cutoff=T).sort("txn_id").head(2)
-    cols = [c for c in feature_columns(f1) if "_g_" not in c]
+    f2 = build_features(_txns(future)).sort("txn_id").head(2)
+    cols = feature_columns(f1)  # includes graph features: they must not see the future either
     assert f1.select(cols).equals(f2.select(cols))
 
 
@@ -60,5 +60,17 @@ def test_graph_features_detect_cycle_and_degree():
 
 def test_descriptions_cover_all_features():
     df = _txns([(0, T, "1_A", "1_B", 10)])
-    for c in feature_columns(build_features(df, graph_cutoff=T)):
+    for c in feature_columns(build_features(df)):
         assert describe(c) != c, f"missing description for {c}"
+
+
+def test_graph_snapshot_uses_only_earlier_days():
+    day1, day2 = T, T.replace(day=2)
+    df = _txns([
+        (0, day1, "1_A", "1_B", 10), (1, day1, "1_B", "1_C", 10), (2, day1, "1_C", "1_A", 10),
+        (3, day2, "1_A", "1_D", 10),
+    ])
+    f = build_features(df).sort("txn_id")
+    # day-1 rows have no earlier history; the day-2 row sees the day-1 cycle through A
+    assert f["src_g_in_cycle"].to_list() == [0, 0, 0, 1]
+    assert f["src_g_scc_size"][3] == 3

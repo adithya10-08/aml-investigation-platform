@@ -43,14 +43,16 @@ Replace the vague parts with your real numbers once you have them.
 **Leakage, the most important concept here**
 - A feature for a transaction at time *t* may only use data from before *t*. Rolling windows use `closed="left"`, and cumulative features subtract the current row.
 - `tests/test_features.py::test_future_rows_do_not_change_past_features` proves it. Adding a future transaction doesn't change earlier rows' features.
-- Graph features are built only from the **training period** (`ts < train_end`). Known caveat: training rows see the whole training-period graph, which slightly flatters training fit. Validation and test are clean.
+- Graph features are built as **daily snapshots**. A transaction on day *d* gets graph features from the transactions in the 7 days before *d* (`snapshot_graph_features`). Every row, in train and test alike, sees the same kind of graph: same window, no future data. `test_graph_snapshot_uses_only_earlier_days` proves it.
+- **Why this design (a real lesson from the first run):** the first version built one graph from the whole training period. Training rows then had graph features computed from their *own* period, including their own transactions, while test rows got an older graph. On HI-Small, the model *without* graph features scored best (test PR-AUC 0.60 vs 0.55). That is a train/test feature mismatch, a subtle form of leakage. Switching to daily trailing snapshots fixed the mismatch. Compare the before and after numbers in `notes` and quote them.
 
 **Why scipy instead of NetworkX for the global graph?** About 500k nodes and millions of edges: a NetworkX object would use several GB. A sparse matrix plus `connected_components` and a hand-written PageRank power iteration is fast and small. NetworkX is still used for the small 2-hop subgraphs in investigations.
 
 **Likely questions**
 - *What's a strongly connected component and why does it indicate cycles?* Every node can reach every other node along directed edges. If an account is in an SCC larger than 1, money can flow from it and come back.
 - *Explain PageRank in one sentence.* An account is important if important accounts send it money. It's computed by repeatedly passing rank along edges until it converges.
-- *How would you avoid the training-graph caveat?* Compute graph features with expanding time windows (a snapshot per day), or use temporal graph neural networks.
+- *Why did graph features initially hurt?* Training rows got graph features from a graph containing their own period, so they were systematically different from test rows, which only saw an older graph. The model learned from feature values that don't exist at test time. The fix was per-day trailing snapshots.
+- *What's the next step beyond snapshots?* Temporal graph neural networks (e.g. GraphSAGE or GIN on a time-ordered multigraph, as in IBM's paper), which learn neighbourhood patterns directly.
 
 ---
 
@@ -81,6 +83,7 @@ The deployed model is the best **tree** model by **validation** PR-AUC, because 
 - *Why not accuracy?* With 0.1% positives, predicting "never laundering" is 99.9% accurate and useless.
 - *What does `scale_pos_weight` do?* It multiplies the loss of positive examples, so missing a rare positive costs as much as many negatives.
 - *What is SMOTE and why might it not help?* It creates synthetic positives by interpolating between nearest neighbours. With trees and class weighting it often adds noise. That's why it's an experiment, not a default.
+- *Why is the alert budget 0.2%?* The test period has about 1,800 laundering transactions in about 1M. A 1% budget means about 10,000 reviews, which caps precision at about 18% even for a perfect model. 0.2% (about 2,000 reviews) is close to the true number of positives, so precision and recall at the budget are both meaningful.
 - *Why choose the threshold on validation?* Choosing it on test is tuning on the test set, which makes the reported numbers optimistic.
 - *How would you deploy this?* Batch-score daily, monitor score drift and alert volume, retrain on a schedule, and feed investigator decisions back as labels.
 
@@ -158,7 +161,7 @@ The deployed model is the best **tree** model by **validation** PR-AUC, because 
 ## 9. Honest limitations (say these before the interviewer does)
 
 1. The data is synthetic.
-2. There is the training-period graph caveat described in section 2.
+2. Graph snapshots are daily, so same-day structure (e.g. a fan-out happening within hours) is only captured by the velocity features, not the graph features.
 3. Answer checks are heuristics.
 4. A small LLM sometimes ignores instructions. Warnings surface this.
 5. There is no authentication or audit trail. A real deployment would need both.

@@ -9,7 +9,7 @@ Built on the public, synthetic [IBM Transactions for Anti-Money Laundering](http
 ## Features
 
 - **Detection:** Logistic Regression, Random Forest, XGBoost and Isolation Forest, compared on a strict **time-based** split with PR-AUC and precision/recall at a fixed alert budget. Ablations test whether SMOTE and graph features help.
-- **Leakage-safe features:** 44 features in total. They cover amount, format and currency signals, plus past-only velocity (rolling windows that exclude the current transaction) and counterparty novelty. Graph features (degree, PageRank, cycle membership, flow-through) come from the training-period network only.
+- **Leakage-safe features:** 44 features in total. They cover amount, format and currency signals, plus past-only velocity (rolling windows that exclude the current transaction) and counterparty novelty. Graph features (degree, PageRank, cycle membership, flow-through) come from daily snapshots of the trailing 7-day network, strictly before each transaction's day.
 - **Explainability:** SHAP reason codes stored with every alert, translated into plain English.
 - **Investigation:** an alert queue, account profiles, an interactive 2-hop transaction network with cycle detection, and case management (open, review, escalate, close).
 - **RAG assistant:** a local LLM (Ollama, free) answers questions using:
@@ -76,7 +76,7 @@ _Fill in from `artifacts/metrics.md` and `artifacts/rag_eval.json` after running
 | AML on IBM AMLworld instead of credit-card or PaySim data | Has accounts, networks and labelled typologies to investigate. The credit-card set is anonymised PCA features, and PaySim's balance columns leak the label. |
 | Time-based split, threshold picked on validation | A random split trains on the future and inflates results. |
 | PR-AUC and precision@budget instead of accuracy | With roughly 0.1% positives, "always say no" is 99.9% accurate. |
-| Graph features from the training period only | Test transactions must not see network structure from their own future. |
+| Graph features from daily trailing snapshots | Every row sees a graph built only from earlier days, the same way in train and test. A first version used one training-period graph; the model without graph features then won, revealing the mismatch. |
 | Records via SQL tools, not embeddings | Embedding millions of numeric rows retrieves poorly. Exact lookups are faster and verifiable. |
 | Own RAG code instead of LangChain | About 300 lines that are fully understood and testable. Easy to swap in a framework later. |
 | Small local LLM (3B, Ollama) | Free, private, runs on a 4 GB laptop GPU. The guardrails matter more than model size. |
@@ -103,7 +103,7 @@ docs/          setup guide, WALKTHROUGH.md (study guide)
 ## Limitations
 
 - The data is synthetic. Performance on real bank data would differ.
-- Training-row graph features use the whole training-period graph, which slightly flatters training fit. Validation and test are unaffected.
+- Graph snapshots are daily, so same-day structure is only captured by velocity features.
 - The answer checks are heuristics: they catch invented numbers and citations, but not every unsupported sentence.
 - A 3B model sometimes ignores instructions. The checks surface this as warnings rather than hiding it.
 

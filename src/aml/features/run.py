@@ -21,7 +21,7 @@ def main() -> None:
     print(f"read {txns.height:,} transactions in {time.time() - t:.0f}s")
     split = time_split(txns["ts"])
     print(f"train < {split.train_end} <= val < {split.val_end} <= test")
-    feats = assign(build_features(txns, graph_cutoff=split.train_end), split)
+    feats = assign(build_features(txns), split)
     OUT.mkdir(parents=True, exist_ok=True)
     feats.write_parquet(OUT / "features.parquet")
     (OUT / "split.json").write_text(json.dumps(

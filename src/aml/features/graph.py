@@ -1,9 +1,13 @@
 """Account-level graph features computed on a transaction graph.
 
-Built only from transactions before a cutoff (the end of the training period), so test
-transactions never see graph structure from their own future. Uses scipy sparse
-matrices instead of a NetworkX object so it fits in memory for ~500k accounts.
+Computed as daily snapshots: a transaction on day d gets graph features from the
+transactions in the window [d - window_days, d), i.e. strictly before its own day. Every
+row, in train and test alike, sees the same kind of graph (same window length, no
+future data). Uses scipy sparse matrices instead of a NetworkX object so it fits in
+memory for ~500k accounts.
 """
+
+from datetime import timedelta
 
 import numpy as np
 import polars as pl
@@ -75,10 +79,30 @@ def account_graph_features(txns: pl.DataFrame) -> pl.DataFrame:
     return feats
 
 
-def join_graph_features(txns: pl.DataFrame, acct_feats: pl.DataFrame) -> pl.DataFrame:
-    cols = [c for c in acct_feats.columns if c != "account"]
-    src = acct_feats.rename({c: f"src_{c}" for c in cols}).rename({"account": "from_account"})
-    dst = acct_feats.rename({c: f"dst_{c}" for c in cols}).rename({"account": "to_account"})
-    out = txns.join(src, on="from_account", how="left").join(dst, on="to_account", how="left")
-    # accounts unseen before the cutoff get 0s (no graph history)
-    return out.with_columns(pl.col(r"^(src|dst)_g_.*$").fill_null(0))
+def snapshot_graph_features(txns: pl.DataFrame, window_days: int = 7) -> pl.DataFrame:
+    """Per (account, day): graph features from the trailing window before that day.
+    Only accounts active on that day are kept, to bound memory."""
+    df = txns.with_columns(pl.col("ts").dt.date().alias("day"))
+    out = []
+    for day in df["day"].unique().sort():
+        start = day - timedelta(days=window_days)
+        hist = df.filter((pl.col("day") >= start) & (pl.col("day") < day))
+        today = df.filter(pl.col("day") == day)
+        active = pl.concat([today["from_account"], today["to_account"]]).unique()
+        feats = account_graph_features(hist).filter(pl.col("account").is_in(active.implode()))
+        out.append(feats.with_columns(pl.lit(day).alias("day")))
+    return pl.concat(out, how="diagonal_relaxed") if out else pl.DataFrame()
+
+
+def join_graph_features(txns: pl.DataFrame, snap: pl.DataFrame) -> pl.DataFrame:
+    """Attach the sender's and receiver's snapshot features for the transaction's day."""
+    cols = [c for c in snap.columns if c not in ("account", "day")]
+    df = txns.with_columns(pl.col("ts").dt.date().alias("day"))
+    src = snap.rename({c: f"src_{c}" for c in cols} | {"account": "from_account"})
+    dst = snap.rename({c: f"dst_{c}" for c in cols} | {"account": "to_account"})
+    out = (df.join(src, on=["from_account", "day"], how="left")
+             .join(dst, on=["to_account", "day"], how="left").drop("day"))
+    # accounts with no history in the window get 0s
+    return out.with_columns(
+        *[pl.col(f"{p}_{c}").cast(pl.Float64).fill_null(0) for p in ("src", "dst")
+          for c in GRAPH_COLS])

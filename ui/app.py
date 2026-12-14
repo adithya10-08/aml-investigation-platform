@@ -100,8 +100,8 @@ def page_overview():
             rows.append({"model": name + (" (deployed)" if name == m["chosen_model"] else ""),
                          "PR-AUC": t["pr_auc"], "ROC-AUC": t["roc_auc"],
                          "precision": t["precision"], "recall": t["recall"], "F1": t["f1"],
-                         f"precision @ top {b:.0%}": t[f"precision_at_{b:g}"],
-                         f"recall @ top {b:.0%}": t[f"recall_at_{b:g}"]})
+                         f"precision @ top {b:.1%}": t[f"precision_at_{b:g}"],
+                         f"recall @ top {b:.1%}": t[f"recall_at_{b:g}"]})
         st.dataframe(pd.DataFrame(rows).round(4), hide_index=True, width="stretch")
         st.caption(f"Base rate in test: {m['results'][m['chosen_model']]['test']['base_rate']:.4%}."
                    " A random model's PR-AUC equals the base rate.")

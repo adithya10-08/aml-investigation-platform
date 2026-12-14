@@ -68,7 +68,8 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--features", type=Path, default=Path("data/processed/features.parquet"))
     ap.add_argument("--tune", type=int, default=6, help="random-search iterations for XGBoost")
-    ap.add_argument("--budget", type=float, default=0.01, help="alert budget fraction")
+    ap.add_argument("--budget", type=float, default=0.002,
+                    help="alert budget: fraction of transactions investigators can review")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--device", default="cpu", help='"cuda" to train XGBoost on an NVIDIA GPU')
     ap.add_argument("--skip", nargs="*", default=[], help="experiments to skip")
@@ -170,7 +171,7 @@ def main() -> None:
 def metrics_markdown(report: dict) -> str:
     b = report["alert_budget"]
     lines = [
-        f"Test period results (threshold chosen on validation; alert budget = top {b:.0%}).",
+        f"Test period results (threshold chosen on validation; alert budget = top {b:.1%}).",
         f"Test rows: {report['dataset_rows']['test']:,}, laundering: "
         f"{report['positives']['test']:,}.",
         "",

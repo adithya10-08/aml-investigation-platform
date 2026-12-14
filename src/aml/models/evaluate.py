@@ -27,7 +27,7 @@ def at_budget(y: np.ndarray, scores: np.ndarray, budget: float) -> dict:
     return {"precision": float(hits / k), "recall": float(hits / max(1, y.sum())), "k": k}
 
 
-def evaluate(y: np.ndarray, scores: np.ndarray, threshold: float, budget: float = 0.01) -> dict:
+def evaluate(y: np.ndarray, scores: np.ndarray, threshold: float, budget: float = 0.002) -> dict:
     pred = (scores >= threshold).astype(int)
     tn, fp, fn, tp = confusion_matrix(y, pred, labels=[0, 1]).ravel()
     b = at_budget(y, scores, budget)
