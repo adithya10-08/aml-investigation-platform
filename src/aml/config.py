@@ -19,6 +19,13 @@ class Settings(BaseSettings):
 
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.2:3b"
+    ollama_timeout: float = 120.0
+
+    # "hash" = offline test embedder; otherwise a sentence-transformers model name
+    embed_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+    chroma_dir: Path = Path("chroma")
+    knowledge_dir: Path = Path("knowledge")
+    artifacts_dir: Path = Path("artifacts")
 
     @property
     def database_url(self) -> str:
