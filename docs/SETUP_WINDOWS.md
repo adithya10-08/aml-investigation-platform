@@ -38,32 +38,34 @@ docker compose ps        # db should be "healthy"
 
 The schema in `src/aml/db/schema.sql` is applied automatically the first time. If you change it later, run `python -m aml.db.init` (it uses `CREATE TABLE IF NOT EXISTS`), or reset with `docker compose down -v`.
 
-## 4. Get the data and load it
+## 4. Get the data
 
-Follow [data/README.md](../data/README.md), then:
+Follow [data/README.md](../data/README.md): put `HI-Small_Trans.csv` and `HI-Small_Patterns.txt` in `data\raw\`.
 
-```powershell
-python -m aml.data.load --sample 500000   # fast first try
-python -m aml.data.load                   # full HI-Small (~5M rows, a few minutes)
-```
-
-## 5. Run the app
+## 5. Run the pipeline (one command)
 
 ```powershell
-uvicorn api.main:app --reload      # http://localhost:8000/docs
-streamlit run ui/app.py            # http://localhost:8501 (second terminal)
+python -m aml.pipeline
 ```
 
-Or everything in Docker: `docker compose up --build`.
+This creates the schema, loads about 5M transactions, builds features, trains and compares 6 models, scores the post-training period, writes alerts with SHAP reasons, indexes the knowledge base and evaluates retrieval. Expect roughly 20 to 60 minutes on a 16 GB laptop. Model training is the slowest part.
 
-## 6. Ollama (Phase 6 only)
+- Results: `artifacts\metrics.md` (models) and `artifacts\rag_eval.json` (retrieval).
+- If a step fails, fix it and resume from that step: `python -m aml.pipeline --from-step train`.
+- Faster first try: `python -m aml.pipeline --tune 0` skips hyperparameter search.
+- GPU for XGBoost: `python -m aml.models.train --device cuda` (needs the CUDA build of XGBoost, which the default pip wheel on Windows includes).
+- The first `ingest` run downloads the embedding model (about 90 MB) from Hugging Face.
 
-The RTX 2050 has 4 GB of VRAM. A 3B model at 4-bit quantisation fits:
+## 6. Local LLM and the app
 
 ```powershell
-ollama pull llama3.2:3b
-ollama run llama3.2:3b "Say hello"
+ollama pull llama3.2:3b             # about 2 GB; fits the RTX 2050's 4 GB VRAM
+uvicorn api.main:app                # terminal 1 -> http://localhost:8000/docs
+streamlit run ui/app.py             # terminal 2 -> http://localhost:8501
+python -m aml.rag.evaluate --assistant 20   # assistant faithfulness metrics
 ```
+
+Without Ollama running, the assistant still works. It lists the evidence it found instead of writing an answer.
 
 ## 7. Check everything
 
