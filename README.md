@@ -4,7 +4,7 @@ An anti-money-laundering (AML) investigation workbench. **Classical machine lear
 
 Built on the public, synthetic [IBM Transactions for Anti-Money Laundering](https://github.com/IBM/AML-Data) dataset (HI-Small: about 5M transactions).
 
-> **Results:** see [Results](#results). Every number there is produced by `python -m aml.pipeline` on the real dataset; nothing is hand-entered.
+> **Results:** deployed model test PR-AUC **0.645** (base rate 0.18%). Reviewing the top 0.2% of transactions catches **63%** of laundering. See [Results](#results).
 
 ## Features
 
@@ -67,7 +67,28 @@ To smoke-test without the real data, run `python -m aml.pipeline --sample`. It u
 
 ## Results
 
-_Fill in from `artifacts/metrics.md` and `artifacts/rag_eval.json` after running the pipeline on HI-Small. Report the real numbers, including weak ones._
+All numbers come from `python -m aml.pipeline` on IBM AML **HI-Small** (5,078,345 transactions), run on a 16 GB Windows laptop. Split by time: train 3.05M / validation 1.02M / test 1.02M transactions. The test period has 1,798 laundering transactions, a **0.18% base rate**. Thresholds were chosen on validation, and the test set was used once.
+
+**Transaction risk models (test period)**
+
+| Model | PR-AUC | ROC-AUC | Precision | Recall | F1 | Precision @ top 0.2% | Recall @ top 0.2% |
+|---|---|---|---|---|---|---|---|
+| Logistic Regression | 0.067 | 0.963 | 0.086 | 0.201 | 0.120 | 0.112 | 0.127 |
+| Random Forest | 0.384 | 0.987 | 0.644 | 0.236 | 0.346 | 0.369 | 0.417 |
+| XGBoost | 0.621 | 0.974 | 0.937 | 0.450 | 0.608 | 0.551 | 0.622 |
+| **XGBoost + SMOTE (deployed)** | **0.645** | 0.984 | 0.879 | 0.524 | **0.656** | **0.558** | **0.630** |
+| XGBoost without graph features | 0.581 | 0.971 | 0.916 | 0.410 | 0.566 | 0.513 | 0.580 |
+| Isolation Forest (unsupervised) | 0.004 | 0.808 | 0.005 | 0.746 | 0.011 | 0.001 | 0.001 |
+
+- A random model's PR-AUC equals the base rate (0.0018). The deployed model is about 350 times better.
+- Reviewing the top 0.2% of transactions (about 2,000 a period) catches 63% of laundering, at 56% precision.
+- **Graph features add about +0.06 PR-AUC** (0.645 vs 0.581). In a first version, graph features were computed from one training-period graph, and they *hurt* (0.552 vs 0.604). Training rows saw a graph from their own period while test rows saw an older one. Switching to daily trailing snapshots fixed the mismatch: XGBoost went from 0.512 to 0.621, and Random Forest from 0.146 to 0.384.
+- Isolation Forest is close to random on PR-AUC: statistically unusual is not the same as laundering.
+- The ROC-AUC values (0.96 to 0.99) look excellent for every model, including the weak ones. That is why PR-AUC and precision at a budget are the headline metrics.
+
+**Retrieval (knowledge base, all-MiniLM-L6-v2, 24 labelled questions):** hit@1 0.75, hit@4 1.00, MRR 0.88.
+
+**Assistant faithfulness:** run `python -m aml.rag.evaluate --assistant 20` with Ollama running. _Results to be added._
 
 ## Design decisions
 
