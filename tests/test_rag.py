@@ -26,6 +26,27 @@ def test_check_answer_flags_problems():
     assert any("no citations" in x for x in w)
 
 
+def test_citation_normalisation_and_negation():
+    from aml.rag.assistant import normalize_citations, overclaims
+
+    assert normalize_citations("see (E3) and E4-E6, also (E7, E8)") == \
+        "see [E3] and [E4][E5][E6], also [E7][E8]"
+    assert not overclaims("It is not possible to say whether the account is guilty.")
+    assert not overclaims("A score is not proven wrongdoing.")
+    assert overclaims("The account is guilty of laundering.")
+
+
+def test_red_flags():
+    from aml.rag.tools import red_flags
+
+    a = {"out_degree": 12, "in_degree": 6, "pass_through_ratio": 0.95,
+         "incoming_amount": 100.0, "cycles": [["A", "B", "A"]]}
+    edges = [{"src": "A", "dst": "B", "max_risk": 0.9}]
+    text = " ".join(red_flags(a, edges, "A"))
+    for word in ("fan-out", "hub", "pass-through", "cycle", "counterparties"):
+        assert word in text
+
+
 def test_evidence_rejects_unknown_type():
     import pytest
 

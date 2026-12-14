@@ -17,6 +17,10 @@ ACCOUNT_RE = re.compile(r"\b(\d{1,6}_[0-9A-F]{6,12})\b")
 ALERT_RE = re.compile(r"\balert\s*#?\s*(\d+)\b", re.I)
 TXN_RE = re.compile(r"\btransaction\s*#?\s*(\d+)\b", re.I)
 CITE_RE = re.compile(r"\[(E\d+)\]")
+RANGE_RE = re.compile(r"[\[(]?\bE(\d+)\s*(?:-|–|to)\s*E(\d+)\b[\])]?")
+LOOSE_CITE_RE = re.compile(r"[\[(]\s*(E\d+(?:\s*,\s*E\d+)*)\s*[\])]")
+NEGATION_RE = re.compile(r"\b(not|no|cannot|can't|isn't|doesn't|does not|unable|whether|"
+                         r"without|neither|nor)\b", re.I)
 NUM_RE = re.compile(r"\d[\d,]*\.?\d*")
 OVERCLAIM_RE = re.compile(
     r"\b(is guilty|proven|proves|confirmed (money )?laundering|definitely laundering|"
@@ -31,9 +35,11 @@ Rules:
    Say which kind of evidence a statement rests on when it matters.
 3. Never say laundering is proven, confirmed or that anyone is guilty. A high risk score only
    means the activity warrants review. Use phrases like "consistent with" or "warrants review".
+   Equally, do not dismiss or downplay evidence: report the red flags the evidence lists.
 4. If the evidence does not answer the question, say what is missing. Do not invent accounts,
    amounts, dates or cases.
-5. Be concise: at most 8 sentences or bullet points."""
+5. Be concise: at most 8 sentences or bullet points.
+6. Citation format is square brackets with one id each, e.g. "sent 9 payments [E3][E5]"."""
 
 
 @dataclass
@@ -95,6 +101,23 @@ def build_prompt(question: str, evidence: list[Evidence]) -> str:
     return "EVIDENCE:\n\n" + "\n\n".join(blocks) + f"\n\nQUESTION: {question}\n\nANSWER:"
 
 
+def normalize_citations(answer: str) -> str:
+    """Rewrite common variants, "(E3)", "(E3, E4)", "E4-E6", into "[E3]" form."""
+    answer = RANGE_RE.sub(
+        lambda m: "".join(f"[E{i}]" for i in range(int(m.group(1)), int(m.group(2)) + 1))
+        if 0 <= int(m.group(2)) - int(m.group(1)) <= 20 else m.group(0), answer)
+    return LOOSE_CITE_RE.sub(
+        lambda m: "".join(f"[{c.strip()}]" for c in m.group(1).split(",")), answer)
+
+
+def overclaims(answer: str) -> bool:
+    """True if a sentence asserts guilt/proof without negating it ("not proven" is fine)."""
+    for sentence in re.split(r"(?<=[.!?])\s+", answer):
+        if OVERCLAIM_RE.search(sentence) and not NEGATION_RE.search(sentence):
+            return True
+    return False
+
+
 def check_answer(answer: str, evidence: list[Evidence]) -> tuple[list[str], list[str]]:
     """Return (citations used, warnings). This is the hallucination guard."""
     valid = {e.id for e in evidence}
@@ -110,7 +133,7 @@ def check_answer(answer: str, evidence: list[Evidence]) -> tuple[list[str], list
                    and not re.fullmatch(r"E?\d", n)]
     if unsupported:
         warnings.append(f"Numbers not found in the evidence: {', '.join(unsupported[:5])}")
-    if OVERCLAIM_RE.search(answer):
+    if overclaims(answer):
         warnings.append("Answer overstates certainty (claims laundering is proven).")
     return [c for c in cited if c in valid], warnings
 
@@ -133,5 +156,6 @@ def answer_question(question: str, **scope) -> Answer:
     except LLMUnavailable as exc:
         return Answer(fallback_answer(evidence), evidence, [e.id for e in evidence[:10]],
                       [str(exc)], llm_used=False)
+    text = normalize_citations(text)
     cited, warnings = check_answer(text, evidence)
     return Answer(text, evidence, cited, warnings)

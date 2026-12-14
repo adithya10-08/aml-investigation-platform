@@ -112,14 +112,37 @@ def get_account_risk(account: str) -> Evidence | None:
     return Evidence("PREDICTION", f"risk:{account}", f"Risk summary for {account}", body)
 
 
+def red_flags(a: dict, edges: list[dict], account: str) -> list[str]:
+    """Deterministic typology checks, so the LLM doesn't have to guess what is unusual."""
+    flags = []
+    if a["out_degree"] >= 10:
+        flags.append(f"fan-out: paid {a['out_degree']} distinct accounts")
+    if a["in_degree"] >= 10:
+        flags.append(f"fan-in: received from {a['in_degree']} distinct accounts")
+    if a["out_degree"] >= 5 and a["in_degree"] >= 5:
+        flags.append("hub: many senders and many receivers (gather-scatter shape)")
+    ratio = a["pass_through_ratio"]
+    if ratio is not None and 0.8 <= ratio <= 1.25 and a.get("incoming_amount", 0) > 0:
+        flags.append(f"pass-through: sends on about as much as it receives (ratio {ratio})")
+    if a["cycles"]:
+        flags.append(f"{len(a['cycles'])} payment cycle(s) return funds to this account")
+    risky = {e["dst"] if e["src"] == account else e["src"] for e in edges
+             if account in (e["src"], e["dst"]) and (e["max_risk"] or 0) >= 0.5}
+    if risky:
+        flags.append(f"{len(risky)} direct counterparties linked by a transaction scored >= 0.5")
+    return flags
+
+
 def get_network_analysis(account: str) -> tuple[Evidence, list[dict]]:
     edges = ego_edges(account, hops=2)
     a = analyse(account, edges)
+    flags = red_flags(a, edges, account)
     cyc = "; ".join(" -> ".join(c) for c in a["cycles"]) or "none found (up to 6 hops)"
     body = (f"Network around {account} (2 hops, {len(edges)} aggregated links, self-transfers "
             f"excluded): pays {a['out_degree']} accounts, receives from {a['in_degree']} "
             f"accounts; outgoing about {a.get('outgoing_amount', 0):,.2f} USD-equivalent vs "
             f"incoming about {a.get('incoming_amount', 0):,.2f} USD-equivalent (out/in ratio "
             f"{a['pass_through_ratio']}; near 1 means money passes through, far above 1 means "
-            f"it sends much more than it receives); payment cycles through this account: {cyc}.")
+            f"it sends much more than it receives); payment cycles through this account: {cyc}. "
+            f"Rule-based red flags: {'; '.join(flags) if flags else 'none triggered'}.")
     return Evidence("ANALYSIS", f"network:{account}", f"Network analysis {account}", body), edges
