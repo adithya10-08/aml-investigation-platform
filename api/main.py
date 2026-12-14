@@ -1,6 +1,7 @@
 """FastAPI backend.  Run:  uvicorn api.main:app --reload   (docs at /docs)"""
 
 import json
+from decimal import Decimal
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
@@ -21,8 +22,10 @@ ACCOUNT_PATTERN = r"^\d{1,6}_[0-9A-Za-z]{1,12}$"
 
 
 def _rows(sql: str, **params) -> list[dict]:
+    """Run a query; NUMERIC columns come back as Decimal, so convert them to float."""
     with get_engine().connect() as c:
-        return [dict(r) for r in c.execute(text(sql), params).mappings().all()]
+        rows = c.execute(text(sql), params).mappings().all()
+    return [{k: float(v) if isinstance(v, Decimal) else v for k, v in r.items()} for r in rows]
 
 
 # ---------------------------------------------------------------- health / stats

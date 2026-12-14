@@ -35,8 +35,11 @@ from aml.models.evaluate import best_f1_threshold, evaluate
 ARTIFACTS = Path("artifacts")
 
 
+DEVICE = "cpu"
+
+
 def _xgb(pos_weight: float, seed: int, **params) -> XGBClassifier:
-    base = dict(n_estimators=400, max_depth=6, learning_rate=0.08, subsample=0.8,
+    base = dict(device=DEVICE, n_estimators=400, max_depth=6, learning_rate=0.08, subsample=0.8,
                 colsample_bytree=0.8, min_child_weight=5, tree_method="hist",
                 eval_metric="aucpr", n_jobs=-1, random_state=seed)
     base.update(params)
@@ -67,8 +70,11 @@ def main() -> None:
     ap.add_argument("--tune", type=int, default=6, help="random-search iterations for XGBoost")
     ap.add_argument("--budget", type=float, default=0.01, help="alert budget fraction")
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--device", default="cpu", help='"cuda" to train XGBoost on an NVIDIA GPU')
     ap.add_argument("--skip", nargs="*", default=[], help="experiments to skip")
     args = ap.parse_args()
+    global DEVICE
+    DEVICE = args.device
 
     df = pl.read_parquet(args.features)
     cols = feature_columns(df)

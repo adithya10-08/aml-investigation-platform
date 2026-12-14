@@ -25,6 +25,10 @@ services:
       OLLAMA_BASE_URL: http://host.docker.internal:11434
     ports:
       - "8000:8000"
+    volumes:
+      - ./artifacts:/app/artifacts
+      - ./chroma:/app/chroma
+      - ./data:/app/data
     depends_on:
       db:
         condition: service_healthy

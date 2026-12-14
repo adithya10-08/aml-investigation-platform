@@ -10,6 +10,9 @@ import polars as pl
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
 
+GRAPH_COLS = ["g_scc_size", "g_wcc_size", "g_pagerank", "g_out_degree", "g_in_degree",
+              "g_in_cycle", "g_flow_through", "g_fan_ratio"]
+
 
 def _pagerank(adj: csr_matrix, alpha: float = 0.85, iters: int = 50, tol: float = 1e-8):
     n = adj.shape[0]
@@ -29,6 +32,8 @@ def _pagerank(adj: csr_matrix, alpha: float = 0.85, iters: int = 50, tol: float 
 def account_graph_features(txns: pl.DataFrame) -> pl.DataFrame:
     """One row per account with degree, flow and structural features."""
     edges = txns.filter(pl.col("from_account") != pl.col("to_account"))
+    if edges.is_empty():
+        return pl.DataFrame(schema={"account": pl.Utf8, **{c: pl.Float64 for c in GRAPH_COLS}})
     accounts = pl.concat([edges["from_account"], edges["to_account"]]).unique().sort()
     idx = pl.DataFrame({"account": accounts, "i": np.arange(len(accounts))})
 

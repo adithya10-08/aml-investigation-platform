@@ -7,12 +7,24 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: aml
+          POSTGRES_PASSWORD: aml_dev_password
+          POSTGRES_DB: aml
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U aml" --health-interval 5s --health-retries 10
+    env:
+      EMBED_MODEL: hash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -e ".[dev]"
+      - run: pip install -e ".[ml,ui,dev]" chromadb
       - run: ruff check .
       - run: pytest -q

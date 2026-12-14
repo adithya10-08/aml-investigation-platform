@@ -40,7 +40,7 @@ rag = [
     "ollama>=0.3",
 ]
 ui = [
-    "streamlit>=1.35",
+    "streamlit>=1.60",
     "pyvis>=0.3",
 ]
 dev = [

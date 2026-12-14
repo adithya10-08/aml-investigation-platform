@@ -42,9 +42,11 @@ def main() -> None:
         cur = raw.cursor()
         cur.execute("TRUNCATE pattern_transactions, laundering_patterns, transactions CASCADE")
 
-        buf = io.StringIO()
-        txns.write_csv(buf, include_header=False)
-        copy_csv(cur, "transactions", TXN_COLS, buf)
+        for start in range(0, txns.height, 500_000):  # chunks keep memory bounded
+            buf = io.StringIO()
+            txns.slice(start, 500_000).write_csv(buf, include_header=False)
+            copy_csv(cur, "transactions", TXN_COLS, buf)
+            print(f"  copied {min(start + 500_000, txns.height):,} rows", flush=True)
 
         p_buf, pt_buf = io.StringIO(), io.StringIO()
         for p in patterns:
