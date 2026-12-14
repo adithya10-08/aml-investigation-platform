@@ -34,6 +34,12 @@ CREATE TABLE IF NOT EXISTS pattern_transactions (
 CREATE INDEX IF NOT EXISTS idx_pt_from ON pattern_transactions (from_account);
 CREATE INDEX IF NOT EXISTS idx_pt_to   ON pattern_transactions (to_account);
 
+-- USD value of one unit of each currency, derived from the data (python -m aml.data.fx).
+CREATE TABLE IF NOT EXISTS fx_rates (
+    currency     TEXT PRIMARY KEY,
+    usd_per_unit DOUBLE PRECISION
+);
+
 -- Model outputs (PREDICTIONS: never treated as proof).
 CREATE TABLE IF NOT EXISTS alerts (
     alert_id      BIGSERIAL PRIMARY KEY,

@@ -16,6 +16,17 @@ def _fmt_txn(r) -> str:
             f"via {r['payment_format']}.")
 
 
+# Transactions with USD-equivalent amounts (rates from fx_rates; 1.0 if a rate is missing).
+USD_TXNS = """
+    SELECT t.*, t.from_account = t.to_account AS self,
+           t.amount_paid * coalesce(fp.usd_per_unit, 1) AS usd_paid,
+           t.amount_received * coalesce(fr.usd_per_unit, 1) AS usd_received
+    FROM transactions t
+    LEFT JOIN fx_rates fp ON fp.currency = t.payment_currency
+    LEFT JOIN fx_rates fr ON fr.currency = t.receiving_currency
+"""
+
+
 def get_transaction(txn_id: int) -> Evidence | None:
     with get_engine().connect() as c:
         r = c.execute(text("SELECT * FROM transactions WHERE txn_id = :i"),
@@ -44,26 +55,31 @@ def get_alert(alert_id: int) -> tuple[Evidence, dict] | None:
 def get_account_summary(account: str) -> Evidence | None:
     q = text("""
         SELECT
-          count(*) FILTER (WHERE from_account = :a) AS n_out,
-          count(*) FILTER (WHERE to_account = :a)   AS n_in,
-          coalesce(sum(amount_paid) FILTER (WHERE from_account = :a), 0) AS amt_out,
-          coalesce(sum(amount_received) FILTER (WHERE to_account = :a), 0) AS amt_in,
-          count(DISTINCT to_account) FILTER (WHERE from_account = :a) AS n_dst,
-          count(DISTINCT from_account) FILTER (WHERE to_account = :a) AS n_src,
+          count(*) FILTER (WHERE from_account = :a AND NOT self) AS n_out,
+          count(*) FILTER (WHERE to_account = :a AND NOT self)   AS n_in,
+          count(*) FILTER (WHERE self) AS n_self,
+          coalesce(sum(usd_paid) FILTER (WHERE from_account = :a AND NOT self), 0) AS amt_out,
+          coalesce(sum(usd_received) FILTER (WHERE to_account = :a AND NOT self), 0) AS amt_in,
+          count(DISTINCT to_account) FILTER (WHERE from_account = :a AND NOT self) AS n_dst,
+          count(DISTINCT from_account) FILTER (WHERE to_account = :a AND NOT self) AS n_src,
           min(ts) AS first_ts, max(ts) AS last_ts,
-          array_agg(DISTINCT payment_format) AS formats
-        FROM transactions WHERE from_account = :a OR to_account = :a
+          array_agg(DISTINCT payment_format) AS formats,
+          array_agg(DISTINCT payment_currency) AS currencies
+        FROM (""" + USD_TXNS + """) t
+        WHERE from_account = :a OR to_account = :a
     """)
     with get_engine().connect() as c:
         r = c.execute(q, {"a": account}).mappings().first()
     if not r or (r["n_out"] + r["n_in"]) == 0:
         return None
     body = (f"Account {account} (bank {account.split('_')[0]}): {r['n_out']} outgoing "
-            f"transactions totalling {float(r['amt_out']):,.2f} to {r['n_dst']} distinct "
-            f"accounts; {r['n_in']} incoming totalling {float(r['amt_in']):,.2f} from "
-            f"{r['n_src']} distinct accounts; active {r['first_ts']:%Y-%m-%d %H:%M} to "
-            f"{r['last_ts']:%Y-%m-%d %H:%M}; payment formats: {', '.join(r['formats'])}. "
-            "Amounts are summed in their original currencies.")
+            f"transactions to {r['n_dst']} distinct accounts totalling about "
+            f"{float(r['amt_out']):,.2f} USD-equivalent; {r['n_in']} incoming from "
+            f"{r['n_src']} distinct accounts totalling about {float(r['amt_in']):,.2f} "
+            f"USD-equivalent; {r['n_self']} transfers to itself (excluded from totals); active "
+            f"{r['first_ts']:%Y-%m-%d %H:%M} to {r['last_ts']:%Y-%m-%d %H:%M}; payment formats: "
+            f"{', '.join(r['formats'])}; currencies: {', '.join(r['currencies'])}. "
+            "USD-equivalents use exchange rates derived from the dataset.")
     return Evidence("RECORD", f"account:{account}", f"Account {account} activity", body)
 
 
@@ -100,9 +116,10 @@ def get_network_analysis(account: str) -> tuple[Evidence, list[dict]]:
     edges = ego_edges(account, hops=2)
     a = analyse(account, edges)
     cyc = "; ".join(" -> ".join(c) for c in a["cycles"]) or "none found (up to 6 hops)"
-    body = (f"Network around {account} (2 hops, {len(edges)} aggregated links): pays "
-            f"{a['out_degree']} accounts, receives from {a['in_degree']} accounts; "
-            f"outgoing {a.get('outgoing_amount', 0):,.2f} vs incoming "
-            f"{a.get('incoming_amount', 0):,.2f} (pass-through ratio "
-            f"{a['pass_through_ratio']}); payment cycles through this account: {cyc}.")
+    body = (f"Network around {account} (2 hops, {len(edges)} aggregated links, self-transfers "
+            f"excluded): pays {a['out_degree']} accounts, receives from {a['in_degree']} "
+            f"accounts; outgoing about {a.get('outgoing_amount', 0):,.2f} USD-equivalent vs "
+            f"incoming about {a.get('incoming_amount', 0):,.2f} USD-equivalent (out/in ratio "
+            f"{a['pass_through_ratio']}; near 1 means money passes through, far above 1 means "
+            f"it sends much more than it receives); payment cycles through this account: {cyc}.")
     return Evidence("ANALYSIS", f"network:{account}", f"Network analysis {account}", body), edges

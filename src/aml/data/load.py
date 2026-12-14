@@ -63,6 +63,9 @@ def main() -> None:
         raw.commit()
     finally:
         raw.close()
+    from aml.data.fx import build_fx
+
+    print(f"derived USD rates for {len(build_fx())} currencies")
     print("Done.")
 
 

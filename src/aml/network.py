@@ -23,12 +23,14 @@ def ego_edges(account: str, hops: int = 2, max_edges: int = 400,
                 break
             q = text(f"""
                 SELECT t.from_account AS src, t.to_account AS dst, count(*) AS n,
-                       sum(t.amount_paid) AS amount, min(t.ts) AS first_ts, max(t.ts) AS last_ts,
+                       sum(t.amount_paid * coalesce(fx.usd_per_unit, 1)) AS amount,
+                       min(t.ts) AS first_ts, max(t.ts) AS last_ts,
                        max(s.risk_score) AS max_risk
                 FROM transactions t LEFT JOIN txn_scores s USING (txn_id)
+                LEFT JOIN fx_rates fx ON fx.currency = t.payment_currency
                 WHERE (t.from_account = ANY(:f) OR t.to_account = ANY(:f))
                   AND t.from_account <> t.to_account {time_filter}
-                GROUP BY 1, 2 ORDER BY sum(t.amount_paid) DESC LIMIT :n
+                GROUP BY 1, 2 ORDER BY 4 DESC LIMIT :n
             """)
             rows = conn.execute(q, params | {"f": list(frontier)}).mappings().all()
             nxt = set()
