@@ -45,6 +45,12 @@ CREATE TABLE IF NOT EXISTS alerts (
 );
 CREATE INDEX IF NOT EXISTS idx_alerts_score ON alerts (risk_score DESC);
 
+-- Risk score for every transaction after the training period (PREDICTIONS).
+CREATE TABLE IF NOT EXISTS txn_scores (
+    txn_id     BIGINT PRIMARY KEY,
+    risk_score DOUBLE PRECISION NOT NULL
+);
+
 -- Investigation case management.
 CREATE TABLE IF NOT EXISTS cases (
     case_id     BIGSERIAL PRIMARY KEY,
