@@ -36,7 +36,7 @@ def describe(feature: str) -> str:
         return f"payment format is {feature[4:].replace('_', ' ')}"
     if m := re.match(r"(src|dst)_g_(.+)$", feature):
         who = "sender" if m.group(1) == "src" else "receiver"
-        return f"{who}: {_GRAPH.get(m.group(2), m.group(2))} (training-period network)"
+        return f"{who}: {_GRAPH.get(m.group(2), m.group(2))} (network over the previous 7 days)"
     if m := re.match(r"(src_out|dst_in)_(cnt|sum)_(\w+)$", feature):
         who = "sender's outgoing" if m.group(1) == "src_out" else "receiver's incoming"
         what = "transaction count" if m.group(2) == "cnt" else "total amount"
