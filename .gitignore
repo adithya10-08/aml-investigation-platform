@@ -19,3 +19,7 @@ chroma/
 .env
 .vscode/
 .ipynb_checkpoints/
+
+# Streamlit agent skills (local symlinks created by newer Streamlit)
+.agents/
+.claude/skills/developing-with-streamlit
