@@ -1,5 +1,6 @@
 """Structured investigation report (Markdown) for a case."""
 
+import re
 from datetime import datetime
 
 from sqlalchemy import text
@@ -76,4 +77,10 @@ def case_report(case_id: int, include_ai_summary: bool = True) -> str:
             "## 7. Conclusion", "",
             "_To be completed by the investigator: close with no action / escalate / "
             "recommend suspicious activity report._", ""]
-    return "\n".join(out)
+    return _renumber("\n".join(out))
+
+
+def _renumber(md: str) -> str:
+    """Number '## N.' sections consecutively, so optional sections leave no gaps."""
+    counter = iter(range(1, 100))
+    return re.sub(r"^## \d+\. ", lambda _: f"## {next(counter)}. ", md, flags=re.M)
