@@ -36,7 +36,8 @@ def api(method: str, path: str, **kw):
 
 def bar(df: pd.DataFrame, x: str, y: str, x_title: str, y_title: str, horizontal=False):
     enc_x = alt.X(x, title=x_title)
-    enc_y = alt.Y(y, title=y_title, sort="-x" if horizontal else None)
+    enc_y = alt.Y(y, title=y_title, sort="-x" if horizontal else None,
+                  axis=alt.Axis(labelLimit=380 if horizontal else 200))
     chart = (alt.Chart(df).mark_bar(color=SERIES, cornerRadiusEnd=4)
              .encode(x=enc_x, y=enc_y, tooltip=list(df.columns))
              .properties(height=max(180, 28 * len(df)) if horizontal else 240))
