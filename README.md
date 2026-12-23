@@ -20,6 +20,26 @@ Built on the public, synthetic [IBM Transactions for Anti-Money Laundering](http
 - **Reports:** one-click structured case reports in Markdown, separating facts, predictions and AI-written text.
 - **Evaluation of the RAG layer:** retrieval hit@k and MRR on a labelled question set, plus citation validity, hallucinated-number rate and over-claiming on real alerts, including adversarial "is this person guilty?" prompts.
 
+## Screenshots
+
+All data shown is from the synthetic IBM AMLworld dataset.
+
+**Overview:** model comparison on the held-out test period.
+![Overview page](docs/images/overview.png)
+
+**Alert queue:** each alert carries its top SHAP reasons in plain English.
+![Alert with SHAP reasons](docs/images/alert.png)
+
+**Account investigation:** USD-normalised activity, model view, and the 1-hop transaction network of a real scatter-gather member (fan-out to 13 accounts).
+![Account summary](docs/images/account.png)
+![Transaction network](docs/images/network.png)
+
+**Assistant:** answers cite typed evidence (RECORD, PREDICTION, ANALYSIS) and stop short of claiming guilt.
+![Assistant answer](docs/images/assistant.png)
+
+**Cases:** alerts are linked to a case with investigator notes and a downloadable Markdown report.
+![Case management](docs/images/cases.png)
+
 ## Architecture
 
 ```
